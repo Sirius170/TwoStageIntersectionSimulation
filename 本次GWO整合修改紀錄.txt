@@ -1,0 +1,80 @@
+﻿Wu V4 + GWO 整合修改紀錄
+================================
+
+基準：本次上傳的 Wu_Project_v4.zip
+固定週期：78 秒
+黃燈：每相位 3 秒；全紅：每相位 1.5 秒
+四相位綠燈總和：60 秒；每相位範圍：10～30 秒
+
+一、修正 START_HERE2.m 的 MATLAB 檔案型態錯誤
+------------------------------------------------
+原始檔案在 function 宣告之前先執行：
+    rngState = rng;
+    rngCleanup = onCleanup(...);
+這使 START_HERE2.m 被 MATLAB 視為 script；但檔案內又宣告同名 local function
+START_HERE2，因而觸發：
+    Local function name must be different from the script name.
+
+修改：
+1. 將 function [totalWaitTime, details] = START_HERE2(testPhases)
+   移至檔案第一個可執行位置。
+2. 將 RNG 保存/還原程式移入 START_HERE2 函數本體。
+
+原因：
+START_HERE2.m 應是函數檔，不能在同名函數宣告前放置 script 執行敘述。
+此修正保留舊版函數功能與成本計算規則，不再讓 GWO 呼叫舊版評分函數。
+
+二、修改 Optimization/GWO/run_gwo.m
+------------------------------------------------
+原始問題：
+1. GWO 使用 @START_HERE2，仍連到舊模擬核心。
+2. 原始四個獨立變數各自在 [10,60]，不符合固定 78 秒週期。
+3. GWO 初始化及更新後的位置可能違反四相位總綠燈 60 秒限制。
+4. 原本路徑只 addpath(parentFolder)，不足以保證取得根目錄下的評分函數與模擬核心。
+
+修改：
+1. 改用 addpath(genpath(projectRoot))。
+2. 改用 @evaluateSignalPlan，與 PSO、SA 共用 Wu V4 評分介面。
+3. GWO 搜尋座標改成前三個相位，第四相位由
+       g4 = 60 - (g1 + g2 + g3)
+   推導。
+4. GWO 維持整數搜尋；每個相位仍限制在 10～30 秒。
+5. 初始化時從合法四相位方案中抽樣。
+6. 每次標準 GWO 位置更新後，使用最近合法方案投影修復位置。
+7. 最終最佳解重新透過 evaluateSignalPlan 評估。
+
+保留的 GWO 核心：
+- Alpha、Beta、Delta 領導狼選擇。
+- a 由 2 線性下降至 0。
+- A、C、D_alpha/D_beta/D_delta 計算。
+- X1、X2、X3 及三者平均的位置更新公式。
+- 原本 40 代、20 隻狼、亂數種子 303。
+- 原本 round 整數搜尋行為。
+
+新增/必要的限制適配：
+- 三維座標到四相位的解碼。
+- 最近合法整數相位組合投影。
+這些會改變可行搜尋空間（因固定週期本來就要求如此），但沒有替換 GWO 的領導狼機制或位置更新方程式。
+
+三、沒有修改
+------------------------------------------------
+- 02_模擬核心/runWuProjectV2Simulation.m
+- 04_評分與計算/evaluateSignalPlan.m
+- PSO、SA 演算法檔案
+- Wu V4 道路、汽車、機車及兩段式左轉邏輯
+- 行人等待時間仍保留擴充空間，尚未納入本次 Cost
+
+四、測試方式
+------------------------------------------------
+解壓縮後，在 MATLAB 開啟 Wu_Project_v4 根目錄，執行：
+    clear; clear functions; rehash;
+    run_gwo
+
+預期每一代的 GWO 評估方案均符合：
+    sum(phaseSeconds) == 60
+    10 <= phaseSeconds(i) <= 30
+    sum(phaseSeconds) + 4*(3+1.5) == 78
+
+重要：
+本次檔案已做程式碼層級檢查與 ZIP 完整性檢查；目前未在 MATLAB 環境實際執行，
+所以仍需由使用者執行 run_gwo 進行 MATLAB 版本及工具箱驗證。

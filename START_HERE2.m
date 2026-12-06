@@ -1,11 +1,13 @@
-% 隔離本次模擬對全域亂數串流的影響；函數結束時自動恢復
-rngState = rng;
-rngCleanup = onCleanup(@() rng(rngState)); 
-
-function [totalWaitTime, details] = START_HERE2(testPhases)
+﻿function [totalWaitTime, details] = START_HERE2(testPhases)
+% START_HERE2.m - 舊版模擬評分函數（保留相容用途）
+% 注意：本檔案現在是函數檔，函數宣告必須位於第一個可執行位置。
 % START_HERE2.m - 計算總停等 Cost，並可選擇回傳同一次模擬的逐車資料
 % 舊用法仍相容：cost = START_HERE2(phases)
 % 新用法：[cost, details] = START_HERE2(phases)
+
+% 保存並還原呼叫端亂數狀態；必須放在函數內，不能放在函數宣告之前。
+rngState = rng;
+rngCleanup = onCleanup(@() rng(rngState)); %#ok<NASGU>
 
 % 1. 動態路徑
 currentFolder = fileparts(mfilename('fullpath'));
